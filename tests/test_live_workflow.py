@@ -6,13 +6,17 @@ from urllib.request import Request, urlopen
 import json
 
 from tests.fixtures_local import CatalogCase
+from quay_fittings.contracts import IsoSpareReader
 from quay_fittings.server import Credentials, make_server
 
 
 class TestLiveWorkflow(CatalogCase):
     def setUp(self):
         super().setUp()
-        authority = Credentials('runtime-proof-key', ())
+        authority = Credentials('runtime-proof-key', (
+            ('keeper-key', IsoSpareReader('warehouse-keeper', ('storekeeper',))),
+            ('reader-key', IsoSpareReader('desk-reader', ('public',))),
+        ))
         self.http = make_server(self.portal, credentials=authority)
         thread = Thread(target=self.http.serve_forever, kwargs={'poll_interval':.01}, daemon=True)
         thread.start()
@@ -89,3 +93,17 @@ class TestLiveWorkflow(CatalogCase):
         self.assertFalse(after['items'])
         historical = self.perform(gear_edition_id=1)
         self.assertEqual([item['terminal_yard'] for item in legacy['items']], [item['terminal_yard'] for item in historical['items']])
+
+    def test_receipt_redemption_is_listed_and_role_gated(self):
+        self.assertIn('/api/fittings/redeem', self.call('/routes')[1]['routes']['POST'])
+        issued = self.call('/api/fittings/lookup', self.gear_request_body(request_id='slip'))[1]
+        body = {'receipt': issued['receipt'], 'terminal_yard': issued['items'][0]['terminal_yard'],
+                'at': self.gear_as_of + 30, 'request_id': 'gate-check'}
+        status, denied = self.call('/api/fittings/redeem', body, 'reader-key')
+        self.assertEqual((status, denied['error']), (403, 'receipt-verification-forbidden'))
+        anonymous = self.call('/api/fittings/redeem', body)
+        self.assertEqual((anonymous[0], anonymous[1]['error']), (403, 'receipt-verification-forbidden'))
+        bad_token = self.call('/api/fittings/redeem', body, 'not-a-key')
+        self.assertEqual((bad_token[0], bad_token[1]['error']), (401, 'invalid-token'))
+        status, granted = self.call('/api/fittings/redeem', body, 'keeper-key')
+        self.assertEqual((status, granted['state']), (200, 'collected'))

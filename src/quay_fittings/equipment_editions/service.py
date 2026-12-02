@@ -1,4 +1,6 @@
 from ..contracts import Rejected, decode, encode, identifier, integer, object_value
+from ..receipt_redemption.contracts import RedemptionRequest
+from ..receipt_redemption.service import record_receipt, redeem_receipt
 from .contracts import IsoSpareAmendment, gear_fingerprint
 from .index_storage import ChainDB, update_iso_spare_records, load_gear_release, load_gear_policy, latest_gear_release
 
@@ -101,6 +103,13 @@ class IsoSpareRegister:
                 previous = store.execute('SELECT statement FROM issued WHERE request=? AND principal=?',
                                          (lift_envelope.previous, reader)).fetchone()
                 parent = decode(previous[0]) if previous else None
-            statement = evaluate_gear(load_gear_release(store, gear_version, gear_head), None, parent)
+            edition = load_gear_release(store, gear_version, gear_head)
+            statement = evaluate_gear(edition, None, parent)
             store.execute('INSERT INTO issued VALUES (?,?,?,?,?)', (lift_envelope.gear_token, reader, gear_payload, gear_head, encode(statement)))
+            record_receipt(store, statement, edition.gear_edition_id, lift_envelope)
         return statement
+
+    def redeem(self, gear_request_body, actor):
+        request = RedemptionRequest.from_body(gear_request_body)
+        with self.chain.open_gear_transaction(append=True) as store:
+            return redeem_receipt(store, request, actor)

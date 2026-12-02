@@ -11,6 +11,7 @@ from .portal import GEAR_EXPOSURE_ENABLED, GEAR_LOOKUP
 
 GEAR_PUBLISH = '/api/releases'
 GEAR_REVERT = '/api/rollbacks'
+GEAR_REDEEM = '/api/fittings/redeem'
 EXPOSURE_PATH = '/api/exposures'
 MAX_BODY = 2 * 1024 * 1024
 
@@ -49,7 +50,7 @@ class Credentials:
 
 
 def routes():
-    gear_channels = {'GET': ['/healthz', '/routes'], 'POST': [GEAR_LOOKUP, GEAR_PUBLISH, GEAR_REVERT]}
+    gear_channels = {'GET': ['/healthz', '/routes'], 'POST': [GEAR_LOOKUP, GEAR_REDEEM, GEAR_PUBLISH, GEAR_REVERT]}
     if GEAR_EXPOSURE_ENABLED:
         gear_channels['POST'].append(EXPOSURE_PATH)
     return gear_channels
@@ -108,12 +109,14 @@ class Handler(BaseHTTPRequestHandler):
             if method == 'GET':
                 gear_response = self.portal.health() if path == '/healthz' else {'routes': routes()}
             else:
-                mutates = path != GEAR_LOOKUP
+                mutates = path in (GEAR_PUBLISH, GEAR_REVERT, EXPOSURE_PATH)
                 if mutates and not actor.administrator:
                     raise Rejected('operator-required', 'this route requires the operator key', 403)
                 data = self.json_body()
                 if path == GEAR_LOOKUP:
                     gear_response = self.portal.search(data, actor)
+                elif path == GEAR_REDEEM:
+                    gear_response = self.portal.redeem(data, actor)
                 elif path == GEAR_PUBLISH:
                     gear_response = self.portal.gear_registry.publish(data)
                 elif path == GEAR_REVERT:

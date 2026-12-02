@@ -15,6 +15,7 @@
 | M5 检周期限 | 检周期限 | `/api/fittings/lookup` | `src/quay_fittings/inspection_clock/contracts.py` `src/quay_fittings/inspection_clock/observations.py` `src/quay_fittings/inspection_clock/service.py` | `tests/test_inspection_clock.py` |
 | M6 可换优先级 | 可换优先级 | `/api/fittings/lookup` | `src/quay_fittings/service_priority/contracts.py` `src/quay_fittings/service_priority/selection.py` `src/quay_fittings/service_priority/service.py` | `tests/test_service_priority.py` |
 | M7 吊具替用回执 | 吊具替用回执 | `/api/fittings/lookup` | `src/quay_fittings/swap_docket/contracts.py` `src/quay_fittings/swap_docket/receipt.py` `src/quay_fittings/swap_docket/service.py` | `tests/test_swap_docket.py` |
+| M8 回执验领 | 回执验领 | `/api/fittings/redeem` | `src/quay_fittings/receipt_redemption/contracts.py` `src/quay_fittings/receipt_redemption/service.py` | `tests/test_receipt_redemption.py` |
 
 ## 边界条件与证据
 
@@ -27,3 +28,8 @@
 | TRAP-42 | 观察数据发生在请求以后 | 未来记录抬高线上值 | 观测和接收时间同时对齐 | `src/quay_fittings/inspection_clock/observations.py` | `tests/test_inspection_clock.py::TestOperationalSignals::test_invalid_source_clock_is_excluded` |
 | TRAP-32 | 无效排序数值 | NaN 破坏顺序和 JSON | 在排序前拦截非有限值 | `src/quay_fittings/service_priority/selection.py` | `tests/test_service_priority.py::TestLiveSelection::test_irrelevant_numeric_outlier_does_not_propagate` |
 | TRAP-19 | 异常发布中的业务前置条件 | 按正常流程继续下发项目 | 输出领域兜底或对应经核验的备用估算 | `src/quay_fittings/swap_docket/receipt.py` | `tests/test_swap_docket.py::TestIssuedResult::test_malformed_input_yields_an_auditable_fallback` |
+| TRAP-55 | 验领身份缺失或被越权 | 经办台借检索令牌领取他人工位吊具 | 从服务端令牌判定验领角色，拒绝先行于读单 | `src/quay_fittings/receipt_redemption/contracts.py` | `tests/test_receipt_redemption.py::TestReceiptRedemption::test_handling_desk_without_verification_role_is_refused` |
+| TRAP-56 | 回滚抹掉永久撤销 | 目录回滚后已撤销吊具再次被验领 | 撤销表不参与谱系，验领按当前版本另查撤销表 | `src/quay_fittings/equipment_editions/index_storage.py` | `tests/test_receipt_redemption.py::TestReceiptRedemption::test_permanent_revocation_wins_over_catalog_rollback` |
+| TRAP-57 | 验领中断后重复提交 | 同一回执被发放两次 | 按 `request_id` 幂等重放，按行记录一次性生效 | `src/quay_fittings/receipt_redemption/service.py` | `tests/test_receipt_redemption.py::TestReceiptRedemption::test_retry_after_interruption_has_effect_once` |
+| TRAP-58 | 词库切换使原单叫法失效 | 已签发回执因改名无法验领 | 回执按稳定标识与存续凭据保存，不经现行词典解析 | `src/quay_fittings/receipt_redemption/service.py` | `tests/test_receipt_redemption.py::TestReceiptRedemption::test_dictionary_change_does_not_invalidate_the_original_slip` |
+| TRAP-59 | 同号吊具补签凭据的适用范围 | 全改签耽搁班组，认旧凭据发错件 | 仅箱型变化的行改签，其余沿用原凭据 | `src/quay_fittings/receipt_redemption/service.py` | `tests/test_receipt_redemption.py::TestReceiptRedemption::test_box_type_change_requires_a_resign_for_only_that_line` |

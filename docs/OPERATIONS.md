@@ -5,3 +5,5 @@
 随后启动容器并调用 `/api/fittings/lookup`。用样例请求确认当前版本和 `terminal_yard`，再用管理员凭据发布 `sample_data/amendment.json`。正常场景返回 `substitution-ready`。样例事故后预期状态为 `refer-to-rigging`，恢复请求预期为 `substitution-ready`。
 
 完成时，检查正常与事故状态的原因和观测版本都能对账。重新启动同一数据目录，确认服务继续读取最后版本。遇到 409 时先读取 `/healthz`，审查操作的版本与标识再决定重试。
+
+验领演练：用检索返回的 `receipt` 调 `/api/fittings/redeem`，请求带 `receipt`、`at`、`request_id`，可只用 `terminal_yard` 验单上这一件。用默认 `public` 角色或经办台令牌应得 403；改用带 `storekeeper` 角色的账号复核。重复同一 `request_id` 只生效一次，换新标识再领同一行应得 409。发布 `ban` 后回滚目录，再验该行应仍是 `revoked`。

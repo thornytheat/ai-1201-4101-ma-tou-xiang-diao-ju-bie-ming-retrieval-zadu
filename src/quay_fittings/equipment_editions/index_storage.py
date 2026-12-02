@@ -25,6 +25,23 @@ CREATE TABLE IF NOT EXISTS issued (
   request TEXT PRIMARY KEY, principal TEXT NOT NULL, content TEXT NOT NULL,
   evaluated_head INTEGER NOT NULL, statement TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS receipt_lines (
+  receipt TEXT NOT NULL, object_key TEXT NOT NULL, edition INTEGER NOT NULL,
+  issued_at INTEGER NOT NULL, item TEXT NOT NULL, credential TEXT NOT NULL,
+  PRIMARY KEY(receipt,object_key)
+) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS redemptions (
+  receipt TEXT NOT NULL, object_key TEXT NOT NULL, operation TEXT NOT NULL,
+  principal TEXT NOT NULL, content TEXT NOT NULL, outcome TEXT NOT NULL,
+  PRIMARY KEY(receipt,object_key)
+) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS redemption_ops (
+  operation TEXT PRIMARY KEY, content TEXT NOT NULL, outcome TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS receipts (
+  receipt TEXT PRIMARY KEY, edition INTEGER NOT NULL, issued_at INTEGER NOT NULL,
+  context TEXT NOT NULL
+);
 INSERT OR IGNORE INTO releases VALUES (0, NULL, '{}');
 """
 
@@ -95,3 +112,43 @@ def load_gear_release(db, gear_number, gear_head_version):
         inverted[term][key] = frequency
     valid = {key: decode(blob) for key, blob in db.execute('SELECT object_key,data FROM latest_objects')}
     return IsoSpareEdition(gear_number, gear_head_version, rules, iso_spare_records, dict(inverted), valid, load_gear_policy(db, gear_head_version))
+
+
+def row_at_release(db, release, key):
+    """Return the row as of ``release`` following the lineage, or ``None``.
+
+    Permanently revoked identifiers never surface here, because the shared
+    lineage query already excludes everything in ``blocked_objects``.  That is
+    what keeps a ban effective even after an operator rolls the catalogue back.
+    """
+    found = db.execute(CURRENT_KEYS + 'SELECT data FROM surviving WHERE object_key = ?', (release, key)).fetchone()
+    return decode(found[0]) if found is not None and found[0] is not None else None
+
+
+def record_receipt_line(db, receipt, edition, issued_at, key, item, credential):
+    db.execute('INSERT OR REPLACE INTO receipt_lines VALUES (?,?,?,?,?,?)',
+               (receipt, key, edition, issued_at, encode(item), encode(credential)))
+
+
+def save_receipt(db, receipt, edition, issued_at, context):
+    db.execute('INSERT OR REPLACE INTO receipts VALUES (?,?,?,?)',
+               (receipt, edition, issued_at, encode(context)))
+
+
+def receipt_line_rows(db, receipt):
+    return db.execute('SELECT object_key,edition,issued_at,item,credential FROM receipt_lines WHERE receipt=? ORDER BY object_key',
+                      (receipt,)).fetchall()
+
+
+def redeemed_lines(db, receipt):
+    return {record[0]: decode(record[1]) for record in
+            db.execute('SELECT object_key,outcome FROM redemptions WHERE receipt=?', (receipt,))}
+
+
+def save_receipt_line_redemption(db, receipt, key, operation, principal, outcome):
+    db.execute('INSERT OR REPLACE INTO redemptions VALUES (?,?,?,?,?,?)',
+               (receipt, key, operation, principal, encode([operation, receipt, key]), encode(outcome)))
+
+
+def save_redemption_operation(db, operation, content, outcome):
+    db.execute('INSERT OR REPLACE INTO redemption_ops VALUES (?,?,?)', (operation, content, encode(outcome)))

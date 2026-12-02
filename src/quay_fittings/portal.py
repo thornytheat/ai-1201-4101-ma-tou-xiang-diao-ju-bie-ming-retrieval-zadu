@@ -4,6 +4,7 @@ from pathlib import Path
 from .contracts import LiftEnvelope, decode
 from .equipment_editions.service import IsoSpareRegister
 from .fitter_vocabulary.service import parse_gear_query, review_certify_dictionary
+from .receipt_redemption.contracts import review_verifier_roles
 from .spare_postings.service import index_iso_spare, retrieve_iso_spares
 from .iso_clearance.service import screen_iso_spares, visible_iso_spares 
 from .inspection_clock.service import context_for_iso_spares 
@@ -28,6 +29,9 @@ class IsoSpareDesk:
         bundle = decode(Path(path).read_text(encoding='utf-8'))
         return self.gear_registry.publish(bundle['initial'])
 
+    def redeem(self, gear_request_body, actor):
+        return self.gear_registry.redeem(gear_request_body, actor)
+
     def search(self, gear_request_body, actor):
         lift_envelope = LiftEnvelope.from_body(gear_request_body, actor)
 
@@ -48,3 +52,4 @@ class IsoSpareDesk:
 
 def check_gear_publication(gear_rules):
     review_certify_dictionary(gear_rules)
+    review_verifier_roles(gear_rules)
